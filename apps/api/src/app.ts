@@ -10,10 +10,16 @@ import financeRoutes from "./routes/finance.js";
 import inventoryRoutes from "./routes/inventory.js";
 import hrRoutes from "./routes/hr.js";
 import biRoutes from "./routes/bi.js";
+import crmRoutes from "./routes/crm.js";
+import projectRoutes from "./routes/projects.js";
+import adminRoutes from "./routes/admin.js";
+import systemRoutes from "./routes/system.js";
+import "./services/system.js"; // registers background jobs
 
 export async function buildApp() {
   const app = Fastify({
     logger: env.NODE_ENV === "test" ? false : { level: env.LOG_LEVEL, redact: ["req.headers.authorization", "req.headers.cookie"] },
+    disableRequestLogging: true,
     trustProxy: true,
     bodyLimit: 1024 * 1024,
     genReqId: () => crypto.randomUUID(),
@@ -36,5 +42,9 @@ export async function buildApp() {
   await app.register(inventoryRoutes);
   await app.register(hrRoutes);
   await app.register(biRoutes);
+  await app.register(crmRoutes);
+  await app.register(projectRoutes);
+  await app.register(adminRoutes);
+  await app.register(systemRoutes);
   return app;
 }

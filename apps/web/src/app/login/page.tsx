@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { api } from "@/lib/api";
 
-const DEMO = [["admin", "Admin: everything, incl. posting payroll"], ["manager", "Manager: approvals, payroll drafts"], ["staff", "Staff: invoices, orders, receiving"], ["viewer", "Viewer: read-only"]];
+const DEMO = [["admin", "Admin: everything, incl. members, roles, workflows and jobs"], ["manager", "Manager: approvals, CRM, projects, payroll drafts"], ["accountant", "Accountant (custom role): finance and expense approvals"], ["staff", "Staff: invoices, quotes, orders, time and leave"], ["viewer", "Viewer: read-only"]];
 
 function LoginForm() {
   const router = useRouter();

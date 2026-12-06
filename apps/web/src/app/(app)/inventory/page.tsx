@@ -6,17 +6,19 @@ import { money, num } from "@/lib/format";
 import { useCan } from "@/lib/session";
 import { Badge, Card, ErrorNote, Field, Modal, PageHeader, Stat, Table, Tabs, useAction } from "@/components/ui";
 
-interface Product { id: number; sku: string; name: string; unit_cost: number; unit_price: number; reorder_level: number; on_hand: number; stock_value: number; by_warehouse: Record<string, number> }
+interface Product { id: number; sku: string; name: string; unit_cost: number; unit_price: number; reorder_level: number; on_hand: number; reserved: number; available: number; stock_value: number; by_warehouse: Record<string, number>; reserved_by_warehouse: Record<string, number> }
+interface Reservation { id: number; sku: string; product: string; warehouse: string; quotation: string; customer: string; quantity: number; status: string; expires_at: string }
 interface Warehouse { id: number; code: string; name: string; units: number; stock_value: number }
 interface Movement { id: number; created_at: string; sku: string; product: string; warehouse: string; quantity: number; reason: string; reference: string }
 
 export default function InventoryPage() {
-  const [tab, setTab] = useState<"products" | "movements">("products");
+  const [tab, setTab] = useState<"products" | "movements" | "reservations">("products");
   const [adding, setAdding] = useState(false), [moving, setMoving] = useState(false);
   const products = useApi<{ products: Product[] }>("/api/inventory/products");
   const warehouses = useApi<{ warehouses: Warehouse[] }>("/api/inventory/warehouses");
   const movements = useApi<{ movements: Movement[] }>(tab === "movements" ? "/api/inventory/movements" : null);
-  const canStaff = useCan("staff"), canManage = useCan("manager");
+  const reservations = useApi<{ reservations: Reservation[] }>(tab === "reservations" ? "/api/inventory/reservations" : null);
+  const canStaff = useCan("inventory.write"), canManage = useCan("inventory.manage");
   const reload = () => { products.reload(); warehouses.reload(); movements.reload(); };
   const whs = warehouses.data?.warehouses ?? [];
 
@@ -29,20 +31,34 @@ export default function InventoryPage() {
         </>} />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {whs.map((w) => <Stat key={w.id} label={`${w.code} · ${w.name}`} value={money(w.stock_value)} hint={`${num(w.units)} units`} />)}
-        <Stat label="Low stock SKUs" value={num(products.data?.products.filter((p) => p.on_hand <= p.reorder_level).length)} hint="At or below reorder level" tone="warn" />
+        <Stat label="Low stock SKUs" value={num(products.data?.products.filter((p) => p.available <= p.reorder_level).length)} hint="Available stock at or below reorder level" tone="warn" />
       </div>
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: "products", label: "Products" }, { id: "movements", label: "Stock movements" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: "products", label: "Products" }, { id: "movements", label: "Stock movements" }, { id: "reservations", label: "Reservations" }]} />
       {tab === "products" ? (
         <Card pad={false}>
           <Table rows={products.data?.products} columns={[
             { key: "sku", label: "SKU", className: "mono" },
             { key: "name", label: "Product" },
             ...whs.map((w) => ({ key: w.code, label: w.code, align: "right" as const, render: (p: Product) => num(p.by_warehouse[w.code] ?? 0) })),
-            { key: "on_hand", label: "Total", align: "right", render: (p) => <span className={p.on_hand <= p.reorder_level ? "font-medium text-warn" : ""}>{num(p.on_hand)}</span> },
+            { key: "on_hand", label: "On hand", align: "right", render: (p) => num(p.on_hand) },
+            { key: "reserved", label: "Reserved", align: "right", render: (p) => p.reserved ? <span className="text-info">{num(p.reserved)}</span> : <span className="text-subtle">0</span> },
+            { key: "available", label: "Available", align: "right", render: (p) => <span className={p.available <= p.reorder_level ? "font-medium text-warn" : "font-medium"}>{num(p.available)}</span> },
             { key: "reorder_level", label: "Reorder at", align: "right", render: (p) => num(p.reorder_level) },
             { key: "unit_cost", label: "Cost", align: "right", render: (p) => money(p.unit_cost, true) },
             { key: "unit_price", label: "Price", align: "right", render: (p) => money(p.unit_price, true) },
             { key: "stock_value", label: "Value", align: "right", render: (p) => money(p.stock_value) },
+          ]} />
+        </Card>
+      ) : tab === "reservations" ? (
+        <Card pad={false}>
+          <Table rows={reservations.data?.reservations} empty="No stock is reserved. Accepting a quotation reserves its items." columns={[
+            { key: "quotation", label: "Quotation", className: "mono" },
+            { key: "customer", label: "Customer" },
+            { key: "product", label: "Product", render: (r) => <><span className="mono text-xs text-muted">{r.sku}</span> {r.product}</> },
+            { key: "warehouse", label: "Warehouse", className: "mono" },
+            { key: "quantity", label: "Qty", align: "right", render: (r) => num(r.quantity) },
+            { key: "status", label: "Status", render: (r) => <Badge tone={r.status === "active" ? "info" : "subtle"}>{r.status}</Badge> },
+            { key: "expires_at", label: "Held until", render: (r) => new Date(r.expires_at).toLocaleDateString() },
           ]} />
         </Card>
       ) : (

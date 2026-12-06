@@ -7,7 +7,7 @@ import { useCan } from "@/lib/session";
 import { ActionButton, Badge, Card, ErrorNote, Field, Modal, PageHeader, Table, useAction } from "@/components/ui";
 
 interface Run { id: number; period: string; status: string; gross: number; tax: number; net: number; employees: number; posted_at: string | null; created_by: string }
-interface Slip { id: number; name: string; title: string; gross: number; tax: number; net: number }
+interface PayrollRecord { id: number; name: string; title: string; gross: number; tax: number; net: number }
 
 const nextPeriod = (runs: Run[]) => {
   const d = new Date();
@@ -22,11 +22,11 @@ const nextPeriod = (runs: Run[]) => {
 export default function PayrollPage() {
   const runs = useApi<{ runs: Run[] }>("/api/hr/payroll");
   const [open, setOpen] = useState<Run | null>(null), [creating, setCreating] = useState(false);
-  const isAdmin = useCan("admin");
+  const isAdmin = useCan("payroll.post");
   if (runs.error) return <p className="text-bad">{runs.error}</p>;
   return (
     <>
-      <PageHeader title="Payroll" subtitle="Managers draft monthly runs; an admin posts them, which pays net salaries and books withheld tax"
+      <PageHeader title="Payroll" subtitle="Payroll managers draft monthly runs; posting (payroll.post) pays net salaries and books withheld tax"
         actions={<button className="btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> Draft run</button>} />
       <Card pad={false}>
         <Table rows={runs.data?.runs} onRow={setOpen} columns={[
@@ -46,10 +46,10 @@ export default function PayrollPage() {
 }
 
 function RunDetail({ run, onClose }: { run: Run; onClose: () => void }) {
-  const { data } = useApi<{ payslips: Slip[] }>(`/api/hr/payroll/${run.id}`);
+  const { data } = useApi<{ records: PayrollRecord[] }>(`/api/hr/payroll/${run.id}`);
   return (
     <Modal open title={`Payroll ${run.period}`} onClose={onClose}>
-      <Table rows={data?.payslips} columns={[
+      <Table rows={data?.records} columns={[
         { key: "name", label: "Employee", render: (s) => <><div>{s.name}</div><div className="text-xs text-muted">{s.title}</div></> },
         { key: "gross", label: "Gross", align: "right", render: (s) => money(s.gross, true) },
         { key: "tax", label: "Tax", align: "right", render: (s) => money(s.tax, true) },
@@ -66,7 +66,7 @@ function NewRun({ suggested, onClose, onDone }: { suggested: string; onClose: ()
     <Modal open title="Draft payroll run" onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run(() => api("/api/hr/payroll", { method: "POST", json: { period } }), () => { onDone(); onClose(); }); }}>
         <Field label="Period"><input className="input" type="month" value={period} onChange={(e) => setPeriod(e.target.value)} required /></Field>
-        <p className="text-xs text-muted">Creates one payslip per active employee: 1/12 of annual salary, with 20% withheld for tax.</p>
+        <p className="text-xs text-muted">Creates one payroll record per active employee: 1/12 of annual salary, with 20% withheld for tax.</p>
         <ErrorNote error={error} />
         <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy}>Draft run</button></div>
       </form>

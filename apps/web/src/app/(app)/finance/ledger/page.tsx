@@ -12,20 +12,20 @@ interface Entry { id: number; entry_date: string; memo: string; source: string; 
 const yearStart = () => `${new Date().getFullYear()}-01-01`;
 
 export default function LedgerPage() {
-  const [tab, setTab] = useState<"reports" | "journal" | "accounts">("reports");
+  const [tab, setTab] = useState<"reports" | "journal" | "accounts" | "tax">("reports");
   const [from, setFrom] = useState(yearStart()), [to, setTo] = useState(today());
   const [posting, setPosting] = useState(false);
   const reports = useApi(`/api/finance/reports?from=${from}&to=${to}`);
   const journal = useApi<{ entries: Entry[] }>(tab === "journal" ? "/api/finance/journal?limit=200" : null);
   const accounts = useApi<{ accounts: Acct[] }>("/api/finance/accounts");
-  const canPost = useCan("manager");
+  const canPost = useCan("finance.post");
   const r = reports.data;
 
   return (
     <>
       <PageHeader title="Ledger & reports" subtitle="Double-entry general ledger. Every invoice, payment, receipt and payroll run posts here."
         actions={canPost && <button className="btn-primary" onClick={() => setPosting(true)}><Plus size={16} /> Journal entry</button>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: "reports", label: "Financial statements" }, { id: "journal", label: "Journal" }, { id: "accounts", label: "Chart of accounts" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: "reports", label: "Financial statements" }, { id: "journal", label: "Journal" }, { id: "accounts", label: "Chart of accounts" }, { id: "tax", label: "Tax rates" }]} />
 
       {tab === "reports" && (
         <>
@@ -81,6 +81,8 @@ export default function LedgerPage() {
         </Card>
       )}
 
+      {tab === "tax" && <TaxRates />}
+
       {posting && <JournalEntryForm accounts={accounts.data?.accounts ?? []} onClose={() => setPosting(false)} onDone={() => { reports.reload(); journal.reload(); accounts.reload(); }} />}
     </>
   );
@@ -130,6 +132,42 @@ function JournalEntryForm({ accounts, onClose, onDone }: { accounts: Acct[]; onC
         </div>
         <ErrorNote error={error} />
         <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy || Math.abs(dr - cr) >= 0.005 || dr === 0}>Post entry</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+interface Tax { id: number; name: string; rate: number; is_default: boolean; active: boolean }
+function TaxRates() {
+  const { data, reload } = useApi<{ taxRates: Tax[] }>("/api/finance/tax-rates");
+  const canEdit = useCan("finance.settings");
+  const [editing, setEditing] = useState<Tax | "new" | null>(null);
+  return (
+    <Card pad={false} title="Sales tax rates" actions={canEdit && <button className="btn-secondary px-2.5 py-1 text-xs" onClick={() => setEditing("new")}><Plus size={14} /> Add rate</button>}>
+      <Table rows={data?.taxRates} onRow={canEdit ? setEditing : undefined} columns={[
+        { key: "name", label: "Name", render: (t) => <>{t.name}{t.is_default && <Badge tone="accent">default</Badge>}</> },
+        { key: "rate", label: "Rate", align: "right", render: (t) => `${(t.rate * 100).toFixed(2)}%` },
+        { key: "active", label: "Status", render: (t) => <Badge tone={t.active ? "ok" : "subtle"}>{t.active ? "active" : "inactive"}</Badge> },
+      ]} />
+      <p className="border-t border-line px-4 py-2.5 text-xs text-muted">Invoices and quotations copy the rate when they're issued, so changing a rate never alters existing documents. Collected tax is held in account 2200 until remitted.</p>
+      {editing && <TaxForm tax={editing === "new" ? null : editing} onClose={() => setEditing(null)} onDone={reload} />}
+    </Card>
+  );
+}
+function TaxForm({ tax, onClose, onDone }: { tax: Tax | null; onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState(tax?.name ?? ""), [rate, setRate] = useState(tax ? String(+(tax.rate * 100).toFixed(4)) : ""), [isDefault, setDefault] = useState(tax?.is_default ?? false), [active, setActive] = useState(tax?.active ?? true);
+  const { busy, error, run } = useAction();
+  return (
+    <Modal open title={tax ? `Edit ${tax.name}` : "New tax rate"} onClose={onClose}>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => api(tax ? `/api/finance/tax-rates/${tax.id}` : "/api/finance/tax-rates", { method: tax ? "PUT" : "POST", json: { name, rate: Number(rate) / 100, isDefault, active } }), () => { onDone(); onClose(); }); }}>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></Field>
+          <Field label="Rate (%)"><input className="input" type="number" min={0} max={99} step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} required /></Field>
+        </div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={isDefault} onChange={(e) => setDefault(e.target.checked)} /> Default for new lines</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Active</label>
+        <ErrorNote error={error} />
+        <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy}>Save</button></div>
       </form>
     </Modal>
   );

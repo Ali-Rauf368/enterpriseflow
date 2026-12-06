@@ -34,6 +34,10 @@ export default function Dashboard() {
         <Stat label="Low stock" value={num(k.lowStockItems)} hint={k.lowStockItems ? "SKUs at or below reorder level" : "All SKUs above reorder level"} tone={k.lowStockItems ? "warn" : "ok"} />
         <Stat label="Headcount" value={num(k.headcount)} hint={`${data.headcount.length} departments`} />
         <Stat label="Annual payroll" value={moneyShort(k.annualPayroll)} hint={`${money((k.annualPayroll ?? 0) / 12)} per month`} />
+        <Stat label="Sales pipeline" value={moneyShort(k.pipelineValue)} hint={`${moneyShort(k.pipelineWeighted)} weighted · ${k.winRate90 == null ? "no deals closed" : `${pct(k.winRate90)} win rate`} (90 days)`} />
+        <Stat label="Active projects" value={num(k.activeProjects)} hint={k.overdueTasks ? `${k.overdueTasks} overdue tasks` : "No overdue tasks"} tone={k.overdueTasks ? "warn" : "ok"} />
+        <Stat label="Pending approvals" value={num(k.pendingApprovals)} hint="Purchase orders, expenses and leave" tone={k.pendingApprovals ? "warn" : "ok"} />
+        <Stat label="Sales tax owed" value={money(k.salesTaxOwed)} hint="Collected on invoices, not yet remitted" />
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
